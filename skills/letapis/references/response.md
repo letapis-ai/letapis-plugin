@@ -83,6 +83,26 @@ is replaced.
 **No score says the answer came from the right corpus** — a wrong-corpus hit scores in the same band.
 The path separates them, long before any number does.
 
+## `word_chunk` — the keyword-matched chunk riding on a file row
+
+A file row shows one chunk of the file — `chunk_text` and `chunk_index` — even
+when several of its chunks matched: the per-file merge folds the file to a
+single row, and until now the cost of the fold was only the count
+`chunks_matched`. When the keyword arm matched a chunk other than the one the
+row shows, that chunk's text disappeared from the answer — the match stayed
+visible only as a number.
+
+Such a row now also carries `word_chunk_index` and `word_chunk_text`: the
+chunk the keyword arm matched. The row's own `chunk_text`/`chunk_index` keep
+the shown chunk; the response order, the candidate set and the scoring do not
+move. `structural_context` on such a row describes the shown chunk only — the
+keyword chunk carries none.
+
+The pair appears only when there is a second chunk to show: a row whose file
+matched by meaning only, or whose shown chunk is itself the keyword match,
+carries no `word_chunk_*` keys. As with the other named-scale fields, absent
+means "nothing to add", never a measured zero.
+
 ## A lone number verifies nothing — check it against its neighbour
 
 Before carrying a number out of an answer as evidence, find the other field of the same answer that
@@ -329,7 +349,7 @@ twelve.
 | `unparsed` | files that were opened and whose reader gave up: `{extension, files, with_the_name}`. Different from `unread`: there the language is unknown, here the file is. `with_the_name` counts the files that write the name itself — a file can be opened for a name it never writes, when a framework reading looks for a related one — and only those are said to carry the name. Such a file is also counted under `nothing_taken` in `narrowed_by`, and `symbol_found_on_disk` is `true` |
 | `skipped_on_purpose` | what a reading leaves out by design, one record per extension and kind: `{extension, files, not_reported, why, extension_contributed}`. `not_reported` names the kind of construct the reading does not report — a call through a function value, the implementation an interface call reaches, a template instantiation — and `why` says why a reading of the file cannot see it. `files` counts the files of that extension that carry your name. `extension_contributed` is `true` when any file of that extension put something into this answer, so the lists above are partial for those files rather than empty; it says nothing about each file on its own. `hint` sums the records up under `READ IN PART`: one paragraph per extension, or per group of extensions with the same list and the same file counts. Where the records of one extension carry different counts, each item keeps its own: the counts are not added up, because the records do not say which file got which reading. When the change you are about to make depends on that kind of construct, check it by hand |
 | `mentions` · `mention_count` | places where the name stands inside a **string** rather than in a call. Never promoted to a call: what a string means is the caller's business |
-| `narrowed_by` | what kept the answer from listing everything: `{by, detail, carried_the_name}`. Some cuts come **before** the scan — a `folder` you named and the watched folders left outside it, a group, a hidden folder, the watch rules of the folder itself, an extension with no reader (`no_extractor`). Two come **after** a file was handed to a reader — a name treated as background noise (`noise_name`), and a name standing in the file with nothing taken from it (`nothing_taken`), a file the reader gave up on included. `carried_the_name` is a number when those files were opened and carry your name, and `null` when they were never opened — such a row says nothing about the name. A number does not by itself decide `symbol_found_on_disk`: beside `noise_name` or `nothing_taken` the files were handed to a reader and the field is `true`; beside `no_extractor` they were matched as text and never parsed, and the field answers from the other files alone |
+| `narrowed_by` | what kept the answer from listing everything: `{by, detail, carried_the_name}`. Some cuts come **before** the scan — a `folder` you named and the watched folders left outside it, a group, a hidden folder, the watch rules of the folder itself, a place read from disk without a watch (`read_without_watch` — `folder` named a directory its covering watch ignores by its rules, a worktree copy being the standing case, or a place a symlink leads to outside the watched root; such a place is read from disk in full, as an area of its own), an extension with no reader (`no_extractor`). Two come **after** a file was handed to a reader — a name treated as background noise (`noise_name`), and a name standing in the file with nothing taken from it (`nothing_taken`), a file the reader gave up on included. `carried_the_name` is a number when those files were opened and carry your name, and `null` when they were never opened — such a row says nothing about the name. `read_without_watch` is the one cut that cannot answer `null`: the place was read in full, so the number is real and `0` there reads *looked, and not there* — the silence the other rows are allowed to keep. A number does not by itself decide `symbol_found_on_disk`: beside `noise_name` or `nothing_taken` the files were handed to a reader and the field is `true`; beside `no_extractor` they were matched as text and never parsed, and the field answers from the other files alone |
 
 A zero beside every one of these empty is a zero about the whole folder. A zero beside a non-empty
 one is a zero about a part of it, and the field says which part. **Do not count the empty fields
