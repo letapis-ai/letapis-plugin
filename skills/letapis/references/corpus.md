@@ -196,6 +196,16 @@ and the refusal carries `known_parsers`. The value can also be a map of extensio
 extension; each cell is checked on its own, and a refusal says which extension it was for. The
 folder's own choice is the `parser` field of its row.
 
+**Beside those two vocabularies, `list_folders` also carries `parsers.map_reads` — what the call
+map opens for reading with no lens declared.** Where `lenses` and `cut` are names you may write
+into a folder, `map_reads` is a fact about this build: a flat sorted list of the extensions the
+map reads by its own path, and an extension missing from it is not proof the map cannot read that
+material. If the key is absent, this answer does not provide the table — it is not a measured
+zero; an empty list means a manifest declared none; a populated list names the extensions this
+build reads. Membership says the map *opens* such files, not that reading them yields edges: a
+reader's refusals travel with it and land in `blast_radius` as `skipped_on_purpose` (an `.impex`
+file with no `hybris` lens is the standing case).
+
 **A name and a map read the folder differently, and `blast_radius` shows it.** A bare name applies
 to every file whose extension its lens covers. A map gives a lens only to the extensions it lists,
 and a file of any other extension is read without one, even when a lens of the same name could read
@@ -225,8 +235,8 @@ a hybris tree holds.** `spring` covers `.xml` — beans, aliases and reference f
 beans namespace — and `.java`, where the annotation strings land on top of the ordinary reading.
 `hybris` covers the same two plus hybris process definitions — `bean="…"` on an `<action>` under
 `http://www.hybris.de/xsd/processdefinition` — and `.impex`, the data side: the `springId` column,
-`bean='…'` attributes, `getBean("…")` strings and the classes named by `translator=`/`processor=`
-modifiers. On a hybris tree set the bare name —
+`bean='…'` attributes, `getBean("…")` strings and the classes named by `translator=`,
+`processor=` or `cellDecorator=` modifiers. On a hybris tree set the bare name —
 `mcp__<engine>__update_folder(path="/path/to/hybris-tree", parser="hybris")`; on a pure Spring
 project set `parser="spring"` — and the name is never inferred from file content. Under `spring`, a
 process document or an `.impex` file yields no edges and declares a refusal naming `hybris`, so a
