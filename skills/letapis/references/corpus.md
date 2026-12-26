@@ -42,7 +42,9 @@ makes that decision easy.
 
 A file is turned away by more than one mechanism, and only the last of them is per-folder: the
 engine's built-in list, the machine's `indexing.exclude_patterns`, a set of binary extensions and
-file names refused before anything is read, and finally the folder's own `ignore_patterns`.
+file names refused before anything is read, and finally the folder's own `ignore_patterns`. A list
+of names of keys and password files is refused whatever the folder says:
+[below](#names-of-keys-and-passwords-the-engine-refuses).
 Patterns use `/` as the separator on every platform. A pattern that does not compile, or one
 with `\` where a separator was meant, is refused by `index_folder` and `update_folder` with
 `invalid_ignore_pattern` before anything is saved; each entry carries the `pattern`, the `reason`
@@ -265,17 +267,75 @@ setting: follow the change with `force_reindex` on the folder, or search by mean
 answering from the old chunks and gives no sign of it. `cpp` is a lens only and needs no reindex; a
 name that sits in both lists changes both.
 
+### Names of keys and passwords the engine refuses
+
+The engine does not read a file whose name says that it holds keys or passwords. It goes by the name alone, in
+letters of any case; what a file holds is not looked at, except in a `.key` file, because Keynote documents bear
+the same extension.
+
+- **Settings with passwords:** `.env`, `.env.` with any ending, `.env-…`, `.env_…`, every `*.env`, `.envrc`.
+- **`credentials`, `credential`, `secrets`, `secret`, `passwords`, `password`**, with or without a dot in front, with the extension
+  `.json`, `.yaml`, `.yml`, `.toml`, `.ini`, `.cfg`, `.conf`, `.xml`, `.csv`, `.txt` or `.properties`; also
+  `credentials`, `secrets` and `.secrets` alone, `client_secret*.json`, `service-account*.json`, `service_account*.json`,
+  `application_default_credentials.json`, `credentials.tfrc.json`, `http-client.private.env.json`,
+  `*.secret.exs`, `secret_token.rb`.
+- **Files of tools:** `.npmrc`, `.yarnrc`, `.pypirc`, `.netrc`, `_netrc`, `.pgpass`, `pgpass`, `pgpass.conf`,
+  `.htpasswd`, `htpasswd`, `.git-credentials`, `.my.cnf`, `.mylogin.cnf`, `.s3cfg`, `.boto`, `.dockercfg`,
+  `.dockerconfigjson`, `.vault-token`, `kubeconfig`, `kubeconfig.yaml`, `kubeconfig.yml`, `sftp-config.json`,
+  `*.tfvars`, `*.tfvars.json`.
+- **Keys:** `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519`, also with an ending after `.`, `-` or `_`; `master.key`,
+  `production.key`; the extensions `.pem`, `.p8`, `.p12`, `.pfx`, `.pkcs12`, `.cer`, `.crt`, `.der`, `.pub`,
+  `.ppk`, `.jks`, `.bks`, `.keystore`, `.ovpn`, `.credentials`, `.secret`, and a file called by one of them alone.
+- **A copy** of any of these: `id_rsa.old`, `credentials.json.bak`, `secrets.yaml~`.
+- **A link** when any name it leads through is one of these. Other links are read.
+
+**Read all the same:** prose, code and pictures with such a name, `credentials.md` or `secrets.test.ts`, and
+templates, with `example`, `sample`, `template` or `dist` in the name, `.env.example` among them.
+
+**No setting gives a refused name back.** A `*.tfvars`, a `kubeconfig` or a `*.env` with nothing secret in it
+is found only under another name: rename it, or keep a copy.
+
+**What the engine cannot know:** a password written inside an ordinary file; `settings.xml` of Maven,
+`gradle.properties`, `config.json` of Docker, `hosts.yml` of the GitHub CLI, which may hold a password or a token
+and are called like files that hold none; a name with a word put in, such as `secrets.prod.yaml` or
+`credentials-prod.json`; `vault_pass.txt` of Ansible; `token.json`; a file under a name of its owner's own, a hard link, a copy renamed to something harmless. When you meet such a file in a watched folder, tell the
+person. It is best moved out of the folder. To leave it there and out of search, add its name to the folder's
+`ignore_patterns`, keeping the ones already there, and run `cleanup_orphaned_files`: excluding alone does not
+remove what is already indexed. `fetch_file` gives an excluded file to whoever asks for its path.
+
+**How a refusal shows.** `skip_reasons` in the pass's result and in `get_indexing_progress` counts the files:
+`sensitive_file` for a name, `skip_extension` for an extension, `leads_to_a_secret` for a link. The names
+of the files are in the engine's log at `debug`, those of `skip_extension` at `trace`. `fetch_file` answers 403,
+or 400 where it does not serve the extension at all.
+
+**An engine before `26.1226.1`** judged a link by its own name, knew
+fewer names and those in small letters only, and read a file called just `.pem` or `.secret`. The first pass of the newer engine, which it makes when it starts,
+takes such texts out of search. A research scope keeps them until `deep_index` runs again with the same `scope_id` on the
+folder where the file or the link lies. Its answer counts in `secrets_refused` the files it turned away as keys
+and password files, and in `secrets_removed` those whose text the scope had held and holds no more;
+`secrets_removed_from` lists the names it was held under. A link listed in `.gitignore` is passed by when the
+folder is walked, so name the link itself. `files_unchecked` counts files the disk did not let the engine look
+at, and `unchecked_paths` names the first of them: their text stays, so run again once they can be read.
+A link into a closed folder, or a folder whose names are listed and whose files cannot be opened, still ends the
+whole run with `Permission denied`: open the access or remove the link first. When
+`secrets_removed` is not zero, tell the person: that text could be found by search, so the key or the password
+has to be changed.
+
 ### Documents the engine does not read itself
 
-Spreadsheets, presentations, and PDFs with pictures or empty pages are read by the **extractor** (scans only
-with its optional reader for them), a separate program the
-engine is connected to with `reading.url` in its config. `/api/v1/health` says whether there is one:
+Spreadsheets, presentations, LibreOffice documents, Apple Pages, Numbers and Keynote documents, and PDFs with
+pictures or empty pages are read by the **extractor** (scans only with its optional reader for them), a
+separate program the engine is connected to with `reading.url` in its config. `/api/v1/health` says whether there is one:
 `dependencies.extractor`, where `off` means none is connected and such files are not in the index.
 
 - **Who reads what.** The extractor names its formats itself. A format the engine opens stays with the
   engine: text, `.docx`, and a PDF in which every page has text and none has a picture; a PDF with an
   empty page or a picture goes to the extractor. `reading.parsers` hands over more, for example
   `".docx": extract`.
+- **Keynote needs no line there.** From `26.1226.1` the engine tells a Keynote document from a private key
+  by its content, and only the document goes to the extractor. A line `".key": extract` sends the keys as
+  well. A document called `master.key` or `production.key` is taken for a key: rename it. So is one still in
+  iCloud that was never read: download it, and the next pass over the folder takes it.
 - **Where the text goes.** Beside the document, in `.letapis/<file name>/index.md`. A hit carries the
   document in `path` and that text file in `id`. The folder's rules judge the text by its document:
   `file_patterns=["*.pdf"]` takes the text of a PDF too. A folder whose rules hide `.letapis/` gets no
@@ -303,6 +363,28 @@ mcp__<engine>__get_operation(operation_id=op["operation_id"])   # status · phas
 mcp__<engine>__list_operations()                                # everything in flight right now
 mcp__<engine>__cancel_operation(operation_id=…)                 # stops at the next safe boundary
 ```
+
+**`waiting_for_embedder` is a wait, not a hang.** While a pass has calls to the vector model, `phase` in
+`list_operations` and `get_operation`, `status` in `get_indexing_progress` and `last_run` in `list_folders`
+say so: `waiting_for_embedder` when the calls stand in line for the model, `embedding` when it is computing
+one. The counts beside the word in `get_indexing_progress` may be of the folder's previous run; the run itself
+is in `list_operations`. `last_run` comes only when `list_folders` is asked with `folder` or `full=true`.
+
+**A very large file is embedded apart, and the rest do not wait for it.** A file with more than a million
+characters of text (`indexing.heavy_file_chars`) goes into a line of its own, one at a time. The pass counts it
+in `skip_reasons` as `queued_as_heavy` and ends without it, so `done: true` does not mean that this file is in
+search. `heavy_files` in `list_folders`, `get_indexing_progress` and `get_operation` names it: `text_mb`,
+`chunks`, `state`, `about` with the time it still needs, and in `exclude` the `update_folder` call that leaves it
+out. If `then` is present, the file is already in search, and excluding it takes `cleanup_orphaned_files` as well.
+
+In `list_operations` the file is an operation of its own, with `detail.trigger` `heavy` and its name in
+`detail.file`, so `active: true` answers truly whether anything is running. `cancel_operation` stops it: what was
+computed is lost, and the file comes back with the next pass or change. To keep it out, use `exclude`.
+
+A restart of the engine starts such a file over; until it is done, search answers from its former version. Look
+at `heavy_files` before you restart. If the person switches the computer off every day and `about` says longer
+than that, tell them: the file will never be finished. Offer to leave the machine on, or to exclude the file when
+it is an export or a log.
 
 **A call that returned is not a job that finished.** Treating the return value as completion is how
 a search gets run against a half-built index and comes back thin — which looks exactly like "there
@@ -346,7 +428,7 @@ Overlapping means inside the folder, over it, or the folder itself.
 
 The engine may run on another machine or inside a container, and it reports paths as **it** sees
 them. When a path from a hit does not resolve on your disk, `fetch_file(path=…)` pulls the file
-from the engine rather than leaving you to work out the mapping. And every call that takes a
+from the engine rather than leaving you to work out the mapping. It refuses the names of keys and password files [listed above](#names-of-keys-and-passwords-the-engine-refuses). And every call that takes a
 folder wants the path exactly as `list_folders` reports it — not the one you would type.
 
 **A path that does not start at a root is refused by name, and nothing is read or changed.** The
