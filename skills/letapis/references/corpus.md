@@ -29,6 +29,7 @@ makes that decision easy.
 |---|---|
 | `active` | a watch can be listed and switched off. An inactive folder answers nothing, and the row looks entirely normal |
 | `files_indexed` · `last_update` | how much is actually in there and when it was last touched. Zero files, or a date months old, is a diagnosis rather than a detail |
+| `not_walked` | there only while the first walk since the engine started has not gone through: the reason it failed, or how far it is. Zero files beside it say nothing of what the folder holds |
 | `ignore_patterns` | what was deliberately excluded **for this folder** — the single most common reason a file sits in a watched folder and never appears. It is one layer of several, and it is the only one you set here; see below |
 | `recursive` | whether the watch descends into subdirectories or holds only the top level. A false here explains a subtree that was never indexed and never reported missing |
 | `odoo_aware` | whether this folder is parsed with framework-specific extraction, which decides what the call graph can see in it |
@@ -303,8 +304,32 @@ person. It is best moved out of the folder. To leave it there and out of search,
 `ignore_patterns`, keeping the ones already there, and run `cleanup_orphaned_files`: excluding alone does not
 remove what is already indexed. `fetch_file` gives an excluded file to whoever asks for its path.
 
+**Places of keys.** Some folders and files are refused whatever the file in them is called, in letters of any
+case and at any depth: everything in `.git`, `.ssh`, `.aws`, `.gnupg` and `.kube`; `.docker/config.json`;
+`.config/gh`, `.config/gcloud`, `.config/hub`, `.config/doctl/config.yaml`, `.config/rclone/rclone.conf`;
+`.azure/accessTokens.json`, `.azure/msal_token_cache.*`, `.azure/service_principal_entries.json`;
+`.m2/settings.xml`, `.m2/settings-security.xml`; the `config` of a bare repository (`*.git/config`). A link that
+leads into one is refused too. No `!` rule in a folder opens them. `index_folder` of a folder inside such a place
+answers `folder_of_secrets` and names it. An earlier engine read these files into search, `.git` excepted unless a
+link led there, and handed all of them out by path: after the update tell the person to change the keys they hold.
+Its first pass takes them out of search; a research scope keeps them until `deep_index` runs again.
+
+**Settings of agents and editors** are the one kind the engine judges by what they hold: `.codex/config.toml`,
+`.mcp.json` and `mcp.json`, `.claude/settings*.json` and `.claude.json`, `claude_desktop_config.json`,
+`opencode.json`, `.vscode`, `.zed`, `.gemini` and `.qwen` `settings.json`, `.continue/config.*`, `.aider.conf.yml`,
+and the like. A secret written out under its key, on a command line, in an `Authorization` header or inside an
+address takes the whole file, and so does a value in the shape a service issues (`sk-…`, `ghp_…`, `AIza…`, a JSON
+web token, the address of a Slack hook or a Telegram bot) under any key. The same names are judged inside a string:
+an address parameter, a header among the arguments, `name=value`. A secret written into the path of an address
+without a name, or given to a flag like `-p` or `-u`, is not recognised. A reference to a variable, an empty value
+or a sample does not. The reason is `secret_in_settings:<key>`, never the value. Such a file that does not parse is
+not read either: `unreadable_settings:<file name>`. Refused by name:
+the `auth.json` of Codex, OpenCode, Kilo and Pi, `goose/secrets.yaml`, the Gemini and Cline credential files,
+`.gitconfig` and shell history. A password copied into any other file is not recognised: tell the person when you
+meet one.
+
 **How a refusal shows.** `skip_reasons` in the pass's result and in `get_indexing_progress` counts the files:
-`sensitive_file` for a name, `skip_extension` for an extension, `leads_to_a_secret` for a link. The names
+`sensitive_file` for a name, `secret_place` for a place, `secret_in_settings` for settings with a secret, `unreadable_settings` for settings that do not parse, `skip_extension` for an extension, `leads_to_a_secret` for a link. The names
 of the files are in the engine's log at `debug`, those of `skip_extension` at `trace`. `fetch_file` answers 403,
 or 400 where it does not serve the extension at all.
 

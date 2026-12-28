@@ -5,6 +5,14 @@ cannot. This page is what each one means, and which of them change how you shoul
 else in the result.
 
 
+## `error: unknown_argument` — nothing was done
+
+The call named an argument the tool does not have. `unknown_arguments` are the names it did not know,
+`known_arguments` is everything it reads, and `similar` is a guess from the spelling, given only when there is
+one. Fix the name and call again. `index_folder`, `update_folder`, `remove_folder` and `force_reindex` say the
+same as `unknown_settings`, with the names it reads in `known_settings`, and no operation is started. The HTTP status
+of either refusal is 200.
+
 ## `hint` — read this before the results
 
 When the engine did something to your query that you did not ask for, it says so here. **Nothing
@@ -47,6 +55,33 @@ contributed nothing does not make the answer shorter, it makes it a different an
 After a failure, nothing in the query brings the semantic half back: not rephrasing, not
 `min_similarity`. The cause is the service the hint names. Until it answers again, read every
 result as a text match.
+
+**The other half can fail too**, and then the answer came by meaning alone:
+
+```
+hint: Answered by meaning alone: the keyword search failed, so an exact word or name may be
+      missing here. Cause: <the store's error>
+```
+
+| The hint opens with | What to do |
+|---|---|
+| `Answered by meaning alone` | an exact word or name may be missing: ask again before concluding it is not there |
+| `The search by meaning found nothing and …` | this is not "no match": half of the search was lost. Ask again |
+| `No search path answered` | nothing was searched: ask again later and tell the person |
+
+An engine with embeddings switched off has the keyword search only. When that fails, the answer is
+`status: "error"`, with the cause in `message`.
+
+**A file in the place you searched is not indexed yet:**
+
+```
+hint: Not everything in this folder is indexed yet: list_folders without `folder` names the file;
+      ask the person whether it is needed.
+```
+
+The line comes only with a search narrowed by `folder` or `groups`. Do not read the absence of something
+there as an answer. `heavy_files` in `list_folders` names the file, says how long it still needs, and holds
+the call that leaves it out.
 
 ## An episode in a search result
 
@@ -126,9 +161,20 @@ is a different thing, and it should leave the answer labelled as such rather tha
 The pairing that catches this most often is a counter beside a rate derived from it: a rate cannot
 be non-zero if nothing was counted, so a zero counter next to a live rate means the zero is wrong.
 
+**The reranker did not judge everything.** Results it gave no verdict on stay in the answer and carry no
+`rerank_score`. That is not a low score: read them.
+
+| The hint says | What to do |
+|---|---|
+| `The reranker gave no verdict on N of these M results, whole or in part (cause: …)` | read those without `rerank_score` too |
+| `Up to N more results without the reranker's verdict did not fit the limit` | raise `limit` |
+| `The reranker judged nothing here (cause: …)` | judge the order yourself: it is the order of the merge, and no tail was cut |
+| `… more went unread with the cut tail` | if you need them all, ask with `autocut: false` |
+
 ## `fused` in the hint — a signal from below only, and it is capped
 
-The hint prints `fused: N → limit: M → returned: K`. `N` is the size of the merge, and it is
+The hint prints `fused: N → limit: M → returned: K`. When the reranker left results unjudged, the chain names
+`limit on judged` and `autocut` as separate links. `N` is the size of the merge, and it is
 **bounded above by `4 × limit`**: each arm fetches `limit × branch_candidates_per_result`
 (a setting, default 2), and the merge is built from two such lists.
 
@@ -330,13 +376,13 @@ missing when the total is not known. **Finding nothing about a subject in such a
 it may stand on a page nobody read. Open the document. The field is absent when every page was read, when
 the reader does not count pages, and under `structural_context: false`.
 
-## `folders_unreachable` — rows kept because their folder is gone from the disk
+## `folders_unreachable` — records kept because a folder does not answer
 
-A search answer names a watched folder here when its root is no longer a folder: a disk that is not
-mounted, a directory renamed. The rows of that folder stay in the answer and in the index, not
-dropped as if the files had been deleted, and the listing says which roots they belong to. The field
-is absent when nothing was held back. Mount the disk or fix the path and the rows answer as before;
-if the folder is really gone, `remove_folder` is what takes it out.
+An answer names folders here when the engine could not look into them: a folder it may not open, a disk that is
+not mounted, a link to such a place, a watched folder that was renamed. Their records stay in the answer and in
+the index, not dropped as if the files had been deleted. The cleanup answers with the same field, and
+`folders_unreachable_hint` says what to do: open the folder or connect its disk; if it is gone for good, stop
+watching it, add it to the ignore patterns of its watch, or delete the link.
 
 ## `saved` — a ceiling on what answering cost you, not a saving
 
@@ -488,9 +534,14 @@ usually a repair rather than a loss. Read it as an order of magnitude, not as a 
 folder holds on disk, what its patterns admit, and what the engine could parse are three different
 counts, and only the last one is in here.
 
+**Zero files with `not_walked` beside them is not an empty folder.** Nobody has read it yet, and the field says
+why, or that the first walk is still going on. On a folder with files it means that this walk failed, so what is
+in the index may be out of date.
+
 **`index_reasons` says why the last pass cut what it cut.** It is a count per word of the verdict
 the scan reached about each file: `new`, `size_changed`, `hash_changed`, `no_embeddings`,
 `handler_changed`, `handler_version_changed`, `reader_offered` (an extractor can read the file now),
+`text_gone` (the extracted text beside the file is not on the disk any more),
 `cut_retry` (another attempt after `Parse timeout`), `changed_while_read`, `read_error`, `stat_error`, and
 `batch_error` for a batch the store failed to answer. It sits in the whole record of a folder
 (`list_folders` with `folder`, or `full=true`) and in `result.index_reasons` of an indexing pass in
@@ -516,6 +567,7 @@ visible — nothing in a later search says it happened.
 | `unowned` | `cleanup_orphaned_files` | indexed files that no watched folder takes; removed |
 | `outside_whitelist` | `cleanup_orphaned_files` | indexed files their folder's `file_patterns` no longer take; removed |
 | `forgotten_kept` | `cleanup_orphaned_files`, `force_reindex` | forgotten files whose record was kept rather than deleted, so they stay forgotten: in cleanup, files gone from disk (their chunks are dropped); in `force_reindex`, files read again under their mark. Not counted in `files_removed` / `files_deleted` |
+| `possible_keys_removed` | `deep_index` | files gone from the disk that bore the extension `.key`: each was a key or a Keynote document, and nothing tells which. `possible_keys_removed_from` names the first ten |
 | `moved_to` | `list_folders`, `index_folder`, `force_reindex` | where a watched folder is now, after it was moved |
 
 **No row is ever rewritten in place by either of them.** A file is repaired by being read again on

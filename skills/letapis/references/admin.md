@@ -12,7 +12,7 @@ otherwise turn into guesses.
 
 | Symptom | What to read | What it tells you |
 |---|---|---|
-| a query returns nothing at all | `list_folders` | whether the material is watched by **this** engine — the most common cause by far. Read `active` too: a switched-off watch looks entirely normal in the list and answers nothing |
+| a query returns nothing at all | `list_folders` | whether the material is watched by **this** engine — the most common cause by far. Read `active` too: a switched-off watch looks entirely normal in the list and answers nothing. `not_walked` in the row means the folder has not been read yet, and says why |
 | indexing "finished" but results are thin | `get_operation(operation_id)` | it did not finish — the call returns an id and the work continues, `done` and `phase` say where it is — or it ended `partial` or `error`, and `result.error_texts` names what the files failed on |
 | something is clearly indexed but never matches by meaning | `get_embedding_stats` | how much of the corpus actually carries vectors. A gap here is exactly this symptom |
 | a file sits in a watched folder and never appears | `list_folders` → its `ignore_patterns` | far and away the usual cause, and it is deliberate: whole subtrees are commonly excluded. Check this **before** suspecting the engine |
@@ -78,6 +78,9 @@ watch's `files_indexed` back in line with what the corpus actually holds**, and 
 records it corrected in `folders_recounted`. It happens even when nothing was deleted — which is
 the only way a folder whose data is already gone ever gets its count corrected. So a folder's
 number changing after a cleanup you ran for another reason is the repair, not a second fault.
+
+The cleanup the engine runs on its own after files are deleted reads only that folder and recounts nothing. Each
+sweep leaves `cleanup.started` and `cleanup.done` (`path`, `outcome`, `elapsed_s`) in the engine's journal.
 
 **None of these is a diagnostic step.** They are what you do *after* a diagnosis, with the
 agreement of whoever owns the corpus — a reindex started to see whether it helps is a reindex
