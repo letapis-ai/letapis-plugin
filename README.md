@@ -10,8 +10,8 @@ An index over the code and documents you point it at, and four kinds of question
   switching a branch needs no reindex.
 - **What did we decide before?** Episodic memory: what happened, what it led to, what turned
   out to be wrong.
-- **What is in this document?** A research graph over a book, a paper or an unfamiliar
-  codebase, and the findings you keep from it.
+- **What is in this document?** Search inside one book, paper or unfamiliar codebase. In a book
+  the answer names the chapter and, where it is known, the page.
 
 Git worktrees are first-class: index a branch checkout beside the trunk, and each caller sees
 its own — the copy answers the one working in it, and nobody else's results change.
